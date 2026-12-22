@@ -1,0 +1,130 @@
+<?php
+
+namespace Tests\Feature\Api\V1;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class AuthTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_user_can_login_and_fetch_profile(): void
+    {
+        $user = User::factory()->regularUser()->create([
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $loginResponse = $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'secret123',
+            'device_name' => 'Expo Android',
+        ]);
+
+        $loginResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.token_type', 'Bearer')
+            ->assertJsonPath('data.user.email', $user->email)
+            ->assertJsonMissingPath('data.user.password');
+
+        $token = $loginResponse->json('data.token');
+        $this->assertNotEmpty($token);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.id', $user->id)
+            ->assertJsonPath('data.roles.0.name', 'user');
+    }
+
+    public function test_login_fails_with_invalid_credentials_or_inactive_account(): void
+    {
+        $user = User::factory()->regularUser()->create([
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password',
+        ])->assertStatus(401)->assertJsonPath('success', false);
+
+        $inactiveUser = User::factory()->inactive()->regularUser()->create([
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $inactiveUser->email,
+            'password' => 'secret123',
+        ])->assertStatus(403)->assertJsonPath('success', false);
+    }
+
+    public function test_protected_endpoint_rejects_unauthenticated_request(): void
+    {
+        $this->getJson('/api/v1/auth/me')
+            ->assertStatus(401)
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_user_can_update_profile_and_password_and_logout(): void
+    {
+        $user = User::factory()->regularUser()->create([
+            'password' => Hash::make('oldpassword'),
+        ]);
+
+        $tokenOne = $user->createToken('device-1')->plainTextToken;
+        $tokenTwo = $user->createToken('device-2')->plainTextToken;
+
+        $this->withToken($tokenOne)
+            ->putJson('/api/v1/auth/profile', [
+                'name' => 'Nama Baru',
+                'email' => $user->email,
+                'phone' => '081234567899',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Nama Baru')
+            ->assertJsonPath('data.phone', '081234567899');
+
+        $this->withToken($tokenOne)
+            ->putJson('/api/v1/auth/password', [
+                'current_password' => 'oldpassword',
+                'password' => 'newpassword123',
+                'password_confirmation' => 'newpassword123',
+                'revoke_other_tokens' => true,
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+
+        $this->withToken($tokenOne)
+            ->postJson('/api/v1/auth/logout')
+            ->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertNotSame($tokenOne, $tokenTwo);
+    }
+
+    public function test_user_can_revoke_active_tokens(): void
+    {
+        $user = User::factory()->regularUser()->create();
+        $tokenOne = $user->createToken('device-1')->plainTextToken;
+        $user->createToken('device-2');
+
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+
+        $this->withToken($tokenOne)
+            ->deleteJson('/api/v1/auth/tokens?except_current=1')
+            ->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+
+        $this->withToken($tokenOne)
+            ->deleteJson('/api/v1/auth/tokens')
+            ->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+}
