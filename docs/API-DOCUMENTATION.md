@@ -186,7 +186,7 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 
 #### `GET /api/v1/auth/me`
 - **Akses:** `auth:sanctum`, `active`
-- **Fungsi:** Mengambil profil pengguna aktif beserta role dan jumlah token aktif (`meta.active_tokens_count`).
+- **Fungsi:** Mengambil profil pengguna aktif beserta role, `meta.active_tokens_count`, `meta.device_tokens_count`, dan `meta.last_sync_at`.
 
 #### `PUT /api/v1/auth/profile`
 - **Akses:** `auth:sanctum`, `active`
@@ -207,6 +207,14 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 #### `DELETE /api/v1/auth/tokens`
 - **Akses:** `auth:sanctum`, `active`
 - **Query:** `except_current=1` (opsional) — jika aktif, hanya mencabut token selain token yang sedang dipakai.
+
+#### `POST /api/v1/auth/forgot-password`
+- **Akses:** Publik (`throttle:login`)
+- **Body:** `email` (required, email). Mengirim tautan reset password jika email terdaftar.
+
+#### `POST /api/v1/auth/reset-password`
+- **Akses:** Publik (`throttle:login`)
+- **Body:** `token` (required), `email` (required, email), `password` (required, confirmed), `password_confirmation` (required). Mereset kata sandi dan mencabut seluruh token aktif user.
 
 ---
 
@@ -270,6 +278,7 @@ Menonaktifkan akun (`is_active = false`), mencabut seluruh token aktif, dan mela
   - `q`: pencarian pada `name`, `code`, `description`
   - `category_id`: filter ID kategori
   - `status`: `active` | `draft` | `archived`
+  - `stock_status`: `available` (`quantity > min_stock`) | `low_stock` (`1..min_stock`) | `out_of_stock` (`<= 0`)
   - `user_id`: filter pembuat item
   - `updated_after`: filter timestamp ISO 8601
   - `sort_by`: `id` | `name` | `code` | `status` | `quantity` | `price` | `created_at` | `updated_at` (default `updated_at`)
@@ -288,9 +297,11 @@ Menonaktifkan akun (`is_active = false`), mencabut seluruh token aktif, dan mela
 | `description` | string (max 5000) | Tidak | Deskripsi |
 | `status` | string | Tidak | `active` (default), `draft`, `archived` |
 | `quantity` | integer (>= 0) | Tidak | Jumlah stok (default `0`) |
+| `min_stock` | integer (>= 0) | Tidak | Ambang stok menipis (default `5`) |
 | `unit` | string (max 32) | Tidak | Satuan (default `"pcs"`) |
 | `price` | numeric (>= 0) | Tidak | Harga |
-| `metadata` | object (JSON) | Tidak | Atribut tambahan fleksibel sesuai domain |
+| `metadata` | object (JSON) | Tidak | Atribut tambahan fleksibel, mis. `{"location": "Gudang Lt. 2", "condition": "Baik"}` |
+| `media_ids` | array\<int\> | Tidak | ID file media yang sudah diupload untuk langsung dilampirkan ke item |
 
 #### `GET /api/v1/items/{item}`
 Menampilkan detail item beserta relasi `category`, `user`, dan `media`.
@@ -304,6 +315,11 @@ Menampilkan detail item beserta relasi `category`, `user`, dan `media`.
 ---
 
 ### 3.5 Upload & Pengelolaan Media (`/media`)
+
+#### `GET /api/v1/media`
+- **Akses:** `auth:sanctum`, `active`
+- **Query:** `q` (cari nama file/MIME), `mediable_type` (`item` / `user`), `mediable_id`, `collection`, `user_id`, `per_page` (`1`–`100`).
+- Mengembalikan daftar file paginasi beserta `summary` (`total_files` dan `total_size_bytes`).
 
 #### `POST /api/v1/media`
 - **Akses:** `auth:sanctum`, `active`
@@ -370,6 +386,14 @@ Mengambil metadata media.
 
 #### `POST /api/v1/notifications/{notification}/read`
 - **Otorisasi:** Pemilik notifikasi (`notification.user_id === user.id`). Menandai `read_at` dengan waktu sekarang.
+
+#### `POST /api/v1/notifications/read-all`
+- **Akses:** `auth:sanctum`, `active`
+- Menandai seluruh notifikasi belum dibaca milik pengguna aktif sekaligus (`data.marked_count`).
+
+#### `GET /api/v1/admin/notifications` (Admin Only)
+- **Query:** `per_page` (`1`–`100`), `page`.
+- Mengembalikan riwayat batch pengiriman notifikasi admin (`target_label`, `recipients_count`, `sent_count`, `failed_count`, `status_label`) serta `summary` (`registered_devices_count`, `total_notifications_sent`).
 
 #### `POST /api/v1/admin/notifications` (Admin Only)
 - **Body:**
@@ -454,13 +478,23 @@ Simpan `data.sync_timestamp` di perangkat mobile sebagai cursor `updated_after` 
 
 **Response `200`:** Mengembalikan `sync_timestamp`, `applied`, `conflicts`, dan `errors`.
 
+#### `GET /api/v1/sync/logs`
+- **Akses:** `auth:sanctum`, `active`
+- **Query:** `direction` (`pull` | `push`), `status` (`success` | `partial` | `failed`), `per_page` (`1`–`100`).
+- Mengembalikan riwayat sinkronisasi beserta `summary` (`success_24h`, `failed_24h`, `last_sync_at`).
+
+#### `GET /api/v1/activities`
+- **Akses:** `auth:sanctum`, `active`
+- **Query:** `source` (`web` | `mobile` | `system`), `action`, `status`, `per_page` (`1`–`100`).
+- Mengembalikan log aktivitas perubahan data. (Kirim header `X-Client-Source: mobile` dari aplikasi Expo agar sumber tercatat sebagai `mobile`).
+
 ---
 
 ### 3.8 Dashboard (`/dashboard`)
 
 #### `GET /api/v1/dashboard`
 - **Akses:** `auth:sanctum`, `active`
-- **Fungsi:** Mengembalikan ringkasan statistik untuk web admin dan mobile.
+- **Fungsi:** Mengembalikan ringkasan statistik, grafik aktivitas 7 hari (Web vs Mobile), item terbaru, dan log aktivitas terbaru untuk web admin maupun mobile.
 
 **Response `200`:**
 ```json
@@ -470,9 +504,19 @@ Simpan `data.sync_timestamp` di perangkat mobile sebagai cursor `updated_after` 
   "data": {
     "summary": {
       "total_items": 3,
+      "low_stock_items": 0,
+      "out_of_stock_items": 0,
+      "new_items_this_week": 3,
       "total_categories": 3,
       "total_media": 0,
+      "total_media_size_bytes": 0,
       "unread_notifications": 0,
+      "registered_devices_count": 0,
+      "notifications_sent_count": 0,
+      "sync_today_count": 0,
+      "sync_success_24h": 0,
+      "sync_failed_24h": 0,
+      "last_sync_at": null,
       "total_users": 2,
       "active_users": 2
     },
@@ -487,7 +531,9 @@ Simpan `data.sync_timestamp` di perangkat mobile sebagai cursor `updated_after` 
         "items_count": 1
       }
     ],
-    "recent_items": []
+    "activity_chart_7_days": [],
+    "recent_items": [],
+    "recent_activities": []
   }
 }
 ```

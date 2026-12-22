@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Models\Item;
+use App\Models\Media;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -51,6 +52,34 @@ class MediaTest extends TestCase
 
         Storage::disk('public')->assertMissing($path);
         $this->assertDatabaseMissing('media', ['id' => $mediaId]);
+    }
+
+    public function test_user_can_list_media_with_storage_summary_and_filters(): void
+    {
+        $user = User::factory()->regularUser()->create();
+        $item = Item::factory()->create(['user_id' => $user->id]);
+
+        Media::factory()->create([
+            'user_id' => $user->id,
+            'mediable_type' => Item::class,
+            'mediable_id' => $item->id,
+            'original_name' => 'berita-acara.pdf',
+            'size' => 1500,
+        ]);
+        Media::factory()->create([
+            'user_id' => $user->id,
+            'original_name' => 'foto-gudang.jpg',
+            'size' => 2500,
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/media?q=berita')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.original_name', 'berita-acara.pdf')
+            ->assertJsonPath('summary.total_files', 2)
+            ->assertJsonPath('summary.total_size_bytes', 4000);
     }
 
     public function test_upload_validates_disallowed_mime_and_unauthorized_target(): void

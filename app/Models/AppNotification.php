@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
+    'batch_id',
     'user_id',
     'sender_id',
+    'target_label',
     'title',
     'body',
     'data',

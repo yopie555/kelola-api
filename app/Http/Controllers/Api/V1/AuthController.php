@@ -3,15 +3,21 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Api\V1\Auth\LoginRequest;
+use App\Http\Requests\Api\V1\Auth\ResetPasswordRequest;
 use App\Http\Requests\Api\V1\Auth\UpdatePasswordRequest;
 use App\Http\Requests\Api\V1\Auth\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
+use App\Models\SyncLog;
 use App\Models\User;
 use App\Support\ApiResponse;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -72,12 +78,22 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user()->load('roles');
+        $lastSyncAt = SyncLog::query()
+            ->where('user_id', $user->id)
+            ->latest('synced_at')
+            ->value('synced_at');
 
         return ApiResponse::success(
             new UserResource($user),
             'Profil pengguna berhasil diambil.',
             200,
-            ['meta' => ['active_tokens_count' => $user->tokens()->count()]],
+            [
+                'meta' => [
+                    'active_tokens_count' => $user->tokens()->count(),
+                    'device_tokens_count' => $user->deviceTokens()->where('is_active', true)->count(),
+                    'last_sync_at' => $lastSyncAt?->toIso8601String(),
+                ],
+            ],
         );
     }
 
@@ -107,5 +123,38 @@ class AuthController extends Controller
         }
 
         return ApiResponse::success(null, 'Password berhasil diperbarui.');
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        Password::sendResetLink($request->only('email'));
+
+        return ApiResponse::success(
+            null,
+            'Jika email terdaftar, instruksi pengaturan ulang kata sandi telah dikirim.',
+        );
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                $user->tokens()->delete();
+
+                event(new PasswordReset($user));
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            return ApiResponse::error(__($status), 422);
+        }
+
+        return ApiResponse::success(null, 'Kata sandi berhasil diatur ulang.');
     }
 }

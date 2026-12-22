@@ -6,6 +6,7 @@ use App\Enums\FcmStatus;
 use App\Models\AppNotification;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
 /**
  * @extends Factory<AppNotification>
@@ -18,8 +19,10 @@ class AppNotificationFactory extends Factory
     public function definition(): array
     {
         return [
+            'batch_id' => Str::uuid()->toString(),
             'user_id' => User::factory(),
             'sender_id' => null,
+            'target_label' => 'Pengguna',
             'title' => fake()->sentence(4),
             'body' => fake()->sentence(10),
             'data' => ['screen' => 'notifications'],

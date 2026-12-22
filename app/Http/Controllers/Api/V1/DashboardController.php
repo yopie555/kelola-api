@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\StockStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ActivityLogResource;
 use App\Http\Resources\ItemResource;
+use App\Models\ActivityLog;
 use App\Models\AppNotification;
 use App\Models\Category;
+use App\Models\DeviceToken;
 use App\Models\Item;
 use App\Models\Media;
+use App\Models\SyncLog;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -15,9 +20,21 @@ use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
+    private const DAY_LABELS = [
+        'Mon' => 'Sen',
+        'Tue' => 'Sel',
+        'Wed' => 'Rab',
+        'Thu' => 'Kam',
+        'Fri' => 'Jum',
+        'Sat' => 'Sab',
+        'Sun' => 'Min',
+    ];
+
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();
+        $since24h = now()->subHours(24);
+        $weekStart = now()->startOfWeek();
 
         $itemsByStatus = Item::query()
             ->selectRaw('status, COUNT(*) as total')
@@ -44,14 +61,54 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
+        $recentActivities = ActivityLog::query()
+            ->with('user')
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        $chartStart = now()->subDays(6)->startOfDay();
+        $rawActivities = ActivityLog::query()
+            ->where('created_at', '>=', $chartStart)
+            ->get(['source', 'created_at']);
+
+        $groupedByDay = $rawActivities->groupBy(fn (ActivityLog $log): string => $log->created_at->toDateString());
+        $activityChart = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $day = now()->subDays($i);
+            $dateKey = $day->toDateString();
+            $dayLogs = $groupedByDay->get($dateKey, collect());
+
+            $activityChart[] = [
+                'date' => $dateKey,
+                'label' => self::DAY_LABELS[$day->format('D')] ?? $day->format('D'),
+                'web_count' => $dayLogs->where('source', 'web')->count(),
+                'mobile_count' => $dayLogs->where('source', 'mobile')->count(),
+            ];
+        }
+
+        $syncBase = SyncLog::query()
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id));
+
         $summary = [
             'total_items' => Item::query()->count(),
+            'low_stock_items' => Item::query()->whereStockStatus(StockStatus::LowStock)->count(),
+            'out_of_stock_items' => Item::query()->whereStockStatus(StockStatus::OutOfStock)->count(),
+            'new_items_this_week' => Item::query()->where('created_at', '>=', $weekStart)->count(),
             'total_categories' => Category::query()->count(),
             'total_media' => Media::query()->count(),
+            'total_media_size_bytes' => (int) Media::query()->sum('size'),
             'unread_notifications' => AppNotification::query()
                 ->where('user_id', $user->id)
                 ->whereNull('read_at')
                 ->count(),
+            'registered_devices_count' => DeviceToken::query()->where('is_active', true)->count(),
+            'notifications_sent_count' => (int) AppNotification::query()->sum('sent_count'),
+            'sync_today_count' => (clone $syncBase)->where('synced_at', '>=', now()->startOfDay())->count(),
+            'sync_success_24h' => (clone $syncBase)->where('synced_at', '>=', $since24h)->where('status', 'success')->count(),
+            'sync_failed_24h' => (clone $syncBase)->where('synced_at', '>=', $since24h)->whereIn('status', ['failed', 'partial'])->count(),
+            'last_sync_at' => (clone $syncBase)->latest('synced_at')->value('synced_at')?->toIso8601String(),
         ];
 
         if ($user->isAdmin()) {
@@ -63,7 +120,9 @@ class DashboardController extends Controller
             'summary' => $summary,
             'items_by_status' => $itemsByStatus,
             'items_by_category' => $itemsByCategory,
+            'activity_chart_7_days' => $activityChart,
             'recent_items' => ItemResource::collection($recentItems),
+            'recent_activities' => ActivityLogResource::collection($recentActivities),
         ], 'Ringkasan dashboard berhasil diambil.');
     }
 }

@@ -31,6 +31,7 @@ class SyncPushRequest extends FormRequest
             'items.*.payload.description' => ['nullable', 'string', 'max:5000'],
             'items.*.payload.status' => ['nullable', Rule::enum(ItemStatus::class)],
             'items.*.payload.quantity' => ['nullable', 'integer', 'min:0'],
+            'items.*.payload.min_stock' => ['nullable', 'integer', 'min:0'],
             'items.*.payload.unit' => ['nullable', 'string', 'max:32'],
             'items.*.payload.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.payload.metadata' => ['nullable', 'array'],

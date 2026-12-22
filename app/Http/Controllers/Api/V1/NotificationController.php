@@ -49,4 +49,17 @@ class NotificationController extends Controller
             'Notifikasi ditandai telah dibaca.',
         );
     }
+
+    public function markAllRead(Request $request): JsonResponse
+    {
+        $markedCount = AppNotification::query()
+            ->where('user_id', $request->user()->id)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return ApiResponse::success(
+            ['marked_count' => $markedCount],
+            'Semua notifikasi ditandai telah dibaca.',
+        );
+    }
 }

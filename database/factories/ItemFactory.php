@@ -26,6 +26,7 @@ class ItemFactory extends Factory
             'description' => fake()->paragraph(),
             'status' => ItemStatus::Active,
             'quantity' => fake()->numberBetween(1, 100),
+            'min_stock' => 5,
             'unit' => fake()->randomElement(['pcs', 'unit', 'box', 'paket']),
             'price' => fake()->randomFloat(2, 10000, 2500000),
             'metadata' => [

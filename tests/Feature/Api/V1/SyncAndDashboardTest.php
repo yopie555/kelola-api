@@ -128,6 +128,38 @@ class SyncAndDashboardTest extends TestCase
             ->assertJsonPath('data.summary.total_items', 2)
             ->assertJsonPath('data.summary.total_categories', 1)
             ->assertJsonPath('data.summary.unread_notifications', 1)
-            ->assertJsonPath('data.summary.total_users', 1);
+            ->assertJsonPath('data.summary.total_users', 1)
+            ->assertJsonCount(7, 'data.activity_chart_7_days');
+    }
+
+    public function test_sync_and_item_mutations_record_sync_logs_and_activities(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->regularUser()->create();
+
+        Sanctum::actingAs($user);
+
+        $this->withHeader('X-Client-Source', 'mobile')
+            ->postJson('/api/v1/items', [
+                'name' => 'Item dari Mobile',
+                'quantity' => 4,
+            ])
+            ->assertStatus(201);
+
+        $this->withHeader('X-Client-Source', 'mobile')
+            ->getJson('/api/v1/sync')
+            ->assertOk();
+
+        $this->getJson('/api/v1/sync/logs')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.direction', 'pull')
+            ->assertJsonPath('summary.success_24h', 1);
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/activities?source=mobile')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
     }
 }

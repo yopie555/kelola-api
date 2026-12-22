@@ -8,10 +8,13 @@ use App\Http\Requests\Api\V1\Item\StoreItemRequest;
 use App\Http\Requests\Api\V1\Item\UpdateItemRequest;
 use App\Http\Resources\ItemResource;
 use App\Models\Item;
+use App\Models\Media;
+use App\Services\ActivityLogger;
 use App\Support\ApiResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ItemController extends Controller
@@ -52,6 +55,9 @@ class ItemController extends Controller
             ->when($request->filled('status'), function ($q) use ($request): void {
                 $q->where('status', $request->string('status')->toString());
             })
+            ->when($request->filled('stock_status'), function ($q) use ($request): void {
+                $q->whereStockStatus($request->string('stock_status')->toString());
+            })
             ->when($request->filled('user_id'), function ($q) use ($request): void {
                 $q->where('user_id', $request->integer('user_id'));
             })
@@ -71,21 +77,41 @@ class ItemController extends Controller
         Gate::authorize('create', Item::class);
 
         $validated = $request->validated();
+        $user = $request->user();
 
-        $item = Item::create([
-            'user_id' => $request->user()->id,
-            'category_id' => $validated['category_id'] ?? null,
-            'code' => $validated['code'] ?? null,
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-            'status' => $validated['status'] ?? ItemStatus::Active->value,
-            'quantity' => $validated['quantity'] ?? 0,
-            'unit' => $validated['unit'] ?? 'pcs',
-            'price' => $validated['price'] ?? null,
-            'metadata' => $validated['metadata'] ?? null,
-        ]);
+        $item = DB::transaction(function () use ($validated, $user): Item {
+            $item = Item::create([
+                'user_id' => $user->id,
+                'category_id' => $validated['category_id'] ?? null,
+                'code' => $validated['code'] ?? null,
+                'name' => $validated['name'],
+                'description' => $validated['description'] ?? null,
+                'status' => $validated['status'] ?? ItemStatus::Active->value,
+                'quantity' => $validated['quantity'] ?? 0,
+                'min_stock' => $validated['min_stock'] ?? 5,
+                'unit' => $validated['unit'] ?? 'pcs',
+                'price' => $validated['price'] ?? null,
+                'metadata' => $validated['metadata'] ?? null,
+            ]);
 
-        $item->load(['category', 'user', 'media']);
+            if (! empty($validated['media_ids'])) {
+                Media::query()
+                    ->whereIn('id', $validated['media_ids'])
+                    ->update([
+                        'mediable_type' => Item::class,
+                        'mediable_id' => $item->id,
+                    ]);
+            }
+
+            ActivityLogger::log(
+                'item.created',
+                sprintf('%s menambahkan %s', $user->name, $item->name),
+                $user,
+                $item,
+            );
+
+            return $item->load(['category', 'user', 'media']);
+        });
 
         return ApiResponse::success(new ItemResource($item), 'Item berhasil dibuat.', 201);
     }
@@ -103,17 +129,53 @@ class ItemController extends Controller
     {
         Gate::authorize('update', $item);
 
-        $item->update($request->validated());
+        $validated = $request->validated();
+        $user = $request->user();
+
+        DB::transaction(function () use ($item, $validated, $user): void {
+            $attributes = collect($validated)->except(['media_ids'])->all();
+            if ($attributes !== []) {
+                $item->update($attributes);
+            }
+
+            if (array_key_exists('media_ids', $validated) && is_array($validated['media_ids'])) {
+                if ($validated['media_ids'] !== []) {
+                    Media::query()
+                        ->whereIn('id', $validated['media_ids'])
+                        ->update([
+                            'mediable_type' => Item::class,
+                            'mediable_id' => $item->id,
+                        ]);
+                }
+            }
+
+            ActivityLogger::log(
+                'item.updated',
+                sprintf('%s memperbarui %s', $user->name, $item->name),
+                $user,
+                $item,
+            );
+        });
+
         $item->load(['category', 'user', 'media']);
 
         return ApiResponse::success(new ItemResource($item), 'Item berhasil diperbarui.');
     }
 
-    public function destroy(Item $item): JsonResponse
+    public function destroy(Request $request, Item $item): JsonResponse
     {
         Gate::authorize('delete', $item);
 
+        $itemName = $item->name;
+        $user = $request->user();
+
         $item->delete();
+
+        ActivityLogger::log(
+            'item.deleted',
+            sprintf('%s menghapus %s', $user->name, $itemName),
+            $user,
+        );
 
         return ApiResponse::success(null, 'Item berhasil dihapus.');
     }

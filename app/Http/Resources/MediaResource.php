@@ -29,6 +29,7 @@ class MediaResource extends JsonResource
             'mime_type' => $this->mime_type,
             'size' => $this->size,
             'collection' => $this->collection,
+            'user' => new UserResource($this->whenLoaded('user')),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

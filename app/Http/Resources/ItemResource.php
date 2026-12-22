@@ -16,6 +16,8 @@ class ItemResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $stockStatus = $this->stockStatus();
+
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
@@ -25,6 +27,9 @@ class ItemResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status?->value ?? $this->status,
             'quantity' => $this->quantity,
+            'min_stock' => $this->min_stock ?? 5,
+            'stock_status' => $stockStatus->value,
+            'stock_status_label' => $stockStatus->label(),
             'unit' => $this->unit,
             'price' => $this->price !== null ? (float) $this->price : null,
             'metadata' => $this->metadata,

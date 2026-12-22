@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Models\DeviceToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -125,6 +127,39 @@ class AuthTest extends TestCase
             ->deleteJson('/api/v1/auth/tokens')
             ->assertOk();
 
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_me_includes_device_tokens_count_and_user_can_reset_password(): void
+    {
+        $user = User::factory()->regularUser()->create([
+            'password' => Hash::make('oldpassword123'),
+        ]);
+        DeviceToken::factory()->create(['user_id' => $user->id]);
+
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('meta.device_tokens_count', 1);
+
+        $this->postJson('/api/v1/auth/forgot-password', [
+            'email' => $user->email,
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $resetToken = Password::createToken($user);
+
+        $this->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => $user->email,
+            'password' => 'resetpassword123',
+            'password_confirmation' => 'resetpassword123',
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertTrue(Hash::check('resetpassword123', $user->fresh()->password));
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 }

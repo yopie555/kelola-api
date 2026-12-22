@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\V1;
 use App\Enums\ItemStatus;
 use App\Models\Category;
 use App\Models\Item;
+use App\Models\Media;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -96,5 +97,55 @@ class ItemAndCategoryTest extends TestCase
         Sanctum::actingAs($admin);
         $this->deleteJson("/api/v1/items/{$itemId}")->assertOk();
         $this->assertSoftDeleted('items', ['id' => $itemId]);
+    }
+
+    public function test_items_can_filter_by_stock_status_and_attach_media_ids(): void
+    {
+        $user = User::factory()->regularUser()->create();
+        $media = Media::factory()->create(['user_id' => $user->id]);
+
+        Item::factory()->create([
+            'user_id' => $user->id,
+            'name' => 'Stok Aman',
+            'quantity' => 20,
+            'min_stock' => 5,
+        ]);
+        Item::factory()->create([
+            'user_id' => $user->id,
+            'name' => 'Stok Menipis',
+            'quantity' => 3,
+            'min_stock' => 5,
+        ]);
+        Item::factory()->create([
+            'user_id' => $user->id,
+            'name' => 'Stok Habis',
+            'quantity' => 0,
+            'min_stock' => 5,
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/items?stock_status=low_stock')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Stok Menipis')
+            ->assertJsonPath('data.0.stock_status', 'low_stock');
+
+        $this->getJson('/api/v1/items?stock_status=out_of_stock')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Stok Habis')
+            ->assertJsonPath('data.0.stock_status', 'out_of_stock');
+
+        $createRes = $this->postJson('/api/v1/items', [
+            'name' => 'Item Dengan Lampiran',
+            'quantity' => 10,
+            'min_stock' => 2,
+            'media_ids' => [$media->id],
+        ]);
+
+        $createRes->assertStatus(201)
+            ->assertJsonPath('data.stock_status', 'available')
+            ->assertJsonCount(1, 'data.media');
     }
 }

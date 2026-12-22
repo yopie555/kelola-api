@@ -145,4 +145,37 @@ class NotificationTest extends TestCase
         $this->assertDatabaseHas('device_tokens', ['id' => $validToken->id]);
         $this->assertDatabaseMissing('device_tokens', ['id' => $staleToken->id]);
     }
+
+    public function test_user_can_mark_all_notifications_read_and_admin_can_list_batches(): void
+    {
+        Queue::fake();
+
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->regularUser()->create();
+        DeviceToken::factory()->create(['user_id' => $user->id]);
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/v1/admin/notifications', [
+            'title' => 'Pengumuman Sistem',
+            'body' => 'Cek pembaruan data terbaru.',
+            'broadcast' => true,
+        ])->assertStatus(202);
+
+        $this->getJson('/api/v1/admin/notifications')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.target_label', 'Semua')
+            ->assertJsonPath('summary.registered_devices_count', 1);
+
+        Sanctum::actingAs($user);
+        $this->getJson('/api/v1/admin/notifications')->assertStatus(403);
+
+        $this->postJson('/api/v1/notifications/read-all')
+            ->assertOk()
+            ->assertJsonPath('data.marked_count', 1);
+
+        $this->getJson('/api/v1/notifications?unread_only=1')
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0);
+    }
 }

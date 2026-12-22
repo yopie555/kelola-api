@@ -15,6 +15,7 @@ public/storage
 storage/*.key
 storage/app/public/*
 storage/app/firebase/*.json
+*firebase-adminsdk*.json
 storage/logs/*
 database/*.sqlite
 tests

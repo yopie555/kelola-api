@@ -325,6 +325,14 @@
       "name": "05. Media",
       "item": [
         {
+          "name": "List Media",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/media?per_page=15"
+          }
+        },
+        {
           "name": "Upload Media",
           "request": {
             "method": "POST",
@@ -402,6 +410,22 @@
           }
         },
         {
+          "name": "Mark All Notifications as Read",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/notifications/read-all"
+          }
+        },
+        {
+          "name": "Admin Notification History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/admin/notifications"
+          }
+        },
+        {
           "name": "Admin Send Notification",
           "request": {
             "method": "POST",
@@ -456,6 +480,22 @@
               "raw": "{\n  \"items\": [\n    {\n      \"client_id\": \"tmp-1\",\n      \"action\": \"create\",\n      \"payload\": {\n        \"name\": \"Item dari Mobile\",\n        \"quantity\": 3,\n        \"unit\": \"pcs\",\n        \"status\": \"active\"\n      }\n    }\n  ]\n}"
             },
             "url": "{{base_url}}/sync"
+          }
+        },
+        {
+          "name": "Sync Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/sync/logs"
+          }
+        },
+        {
+          "name": "Activity Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/activities"
           }
         },
         {

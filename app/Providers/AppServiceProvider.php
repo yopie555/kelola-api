@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,6 +32,10 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('viewApiDocs', function (?User $user = null): bool {
             return (bool) config('scramble.public_docs', false) || ($user?->isAdmin() ?? false);
+        });
+
+        ResetPassword::createUrlUsing(function (User $user, string $token): string {
+            return rtrim((string) config('app.url'), '/').'/reset-password?token='.$token.'&email='.urlencode($user->getEmailForPasswordReset());
         });
     }
 }
