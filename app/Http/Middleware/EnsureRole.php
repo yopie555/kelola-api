@@ -14,7 +14,11 @@ class EnsureRole
         $user = $request->user();
 
         if ($user === null) {
-            return ApiResponse::error('Tidak terautentikasi.', 401);
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return ApiResponse::error('Tidak terautentikasi.', 401);
+            }
+
+            return redirect()->route('login');
         }
 
         $user->loadMissing('roles');
@@ -25,6 +29,10 @@ class EnsureRole
             }
         }
 
-        return ApiResponse::error('Anda tidak memiliki hak akses untuk endpoint ini.', 403);
+        if ($request->is('api/*') || $request->expectsJson()) {
+            return ApiResponse::error('Anda tidak memiliki hak akses untuk endpoint ini.', 403);
+        }
+
+        abort(403, 'Anda tidak memiliki hak akses untuk halaman ini.');
     }
 }
