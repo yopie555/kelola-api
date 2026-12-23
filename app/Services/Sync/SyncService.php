@@ -18,10 +18,11 @@ class SyncService
      * @param  list<string>  $types
      * @return array<string, mixed>
      */
-    public function pull(?CarbonImmutable $updatedAfter, array $types = ['items', 'categories'], int $limit = 100): array
+    public function pull(?CarbonImmutable $updatedAfter, array $types = ['items', 'categories'], int $limit = 100, ?User $user = null): array
     {
         $syncTimestamp = now()->toImmutable();
         $changes = [];
+        $scopeByUser = $user !== null && ! $user->isAdmin();
 
         if (in_array('categories', $types, true)) {
             $categoryQuery = Category::query()->orderBy('updated_at');
@@ -50,6 +51,7 @@ class SyncService
         if (in_array('items', $types, true)) {
             $itemQuery = Item::query()
                 ->with(['category', 'user', 'media'])
+                ->when($scopeByUser, fn ($q) => $q->where('user_id', $user->id))
                 ->orderBy('updated_at');
 
             if ($updatedAfter !== null) {
@@ -62,6 +64,7 @@ class SyncService
 
             $deletedItemIds = $updatedAfter !== null
                 ? Item::onlyTrashed()
+                    ->when($scopeByUser, fn ($q) => $q->where('user_id', $user->id))
                     ->where('deleted_at', '>', $updatedAfter)
                     ->pluck('id')
                     ->values()

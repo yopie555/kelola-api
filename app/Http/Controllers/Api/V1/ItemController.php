@@ -34,6 +34,7 @@ class ItemController extends Controller
     {
         Gate::authorize('viewAny', Item::class);
 
+        $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $search = trim($request->string('q')->toString());
         $sortBy = $request->string('sort_by', 'updated_at')->toString();
@@ -42,6 +43,7 @@ class ItemController extends Controller
 
         $query = Item::query()
             ->with(['category', 'user', 'media'])
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('name', 'like', '%'.$search.'%')
@@ -58,7 +60,7 @@ class ItemController extends Controller
             ->when($request->filled('stock_status'), function ($q) use ($request): void {
                 $q->whereStockStatus($request->string('stock_status')->toString());
             })
-            ->when($request->filled('user_id'), function ($q) use ($request): void {
+            ->when($user->isAdmin() && $request->filled('user_id'), function ($q) use ($request): void {
                 $q->where('user_id', $request->integer('user_id'));
             })
             ->when($request->filled('updated_after'), function ($q) use ($request): void {

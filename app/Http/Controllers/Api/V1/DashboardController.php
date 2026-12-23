@@ -33,17 +33,26 @@ class DashboardController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();
+        $isAdmin = $user->isAdmin();
         $since24h = now()->subHours(24);
         $weekStart = now()->startOfWeek();
 
-        $itemsByStatus = Item::query()
+        $itemBase = Item::query()
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id));
+
+        $mediaBase = Media::query()
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id));
+
+        $itemsByStatus = (clone $itemBase)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status')
             ->all();
 
         $itemsByCategory = Category::query()
-            ->withCount('items')
+            ->withCount([
+                'items' => fn ($q) => $q->when(! $isAdmin, fn ($sub) => $sub->where('user_id', $user->id)),
+            ])
             ->orderByDesc('items_count')
             ->limit(10)
             ->get()
@@ -55,7 +64,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $recentItems = Item::query()
+        $recentItems = (clone $itemBase)
             ->with(['category', 'user'])
             ->latest('updated_at')
             ->limit(5)
@@ -63,13 +72,14 @@ class DashboardController extends Controller
 
         $recentActivities = ActivityLog::query()
             ->with('user')
-            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id))
             ->latest('id')
             ->limit(5)
             ->get();
 
         $chartStart = now()->subDays(6)->startOfDay();
         $rawActivities = ActivityLog::query()
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id))
             ->where('created_at', '>=', $chartStart)
             ->get(['source', 'created_at']);
 
@@ -89,29 +99,34 @@ class DashboardController extends Controller
         }
 
         $syncBase = SyncLog::query()
-            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id));
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id));
 
         $summary = [
-            'total_items' => Item::query()->count(),
-            'low_stock_items' => Item::query()->whereStockStatus(StockStatus::LowStock)->count(),
-            'out_of_stock_items' => Item::query()->whereStockStatus(StockStatus::OutOfStock)->count(),
-            'new_items_this_week' => Item::query()->where('created_at', '>=', $weekStart)->count(),
+            'total_items' => (clone $itemBase)->count(),
+            'low_stock_items' => (clone $itemBase)->whereStockStatus(StockStatus::LowStock)->count(),
+            'out_of_stock_items' => (clone $itemBase)->whereStockStatus(StockStatus::OutOfStock)->count(),
+            'new_items_this_week' => (clone $itemBase)->where('created_at', '>=', $weekStart)->count(),
             'total_categories' => Category::query()->count(),
-            'total_media' => Media::query()->count(),
-            'total_media_size_bytes' => (int) Media::query()->sum('size'),
+            'total_media' => (clone $mediaBase)->count(),
+            'total_media_size_bytes' => (int) (clone $mediaBase)->sum('size'),
             'unread_notifications' => AppNotification::query()
                 ->where('user_id', $user->id)
                 ->whereNull('read_at')
                 ->count(),
-            'registered_devices_count' => DeviceToken::query()->where('is_active', true)->count(),
-            'notifications_sent_count' => (int) AppNotification::query()->sum('sent_count'),
+            'registered_devices_count' => DeviceToken::query()
+                ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id))
+                ->where('is_active', true)
+                ->count(),
+            'notifications_sent_count' => (int) AppNotification::query()
+                ->when(! $isAdmin, fn ($q) => $q->where('user_id', $user->id))
+                ->sum('sent_count'),
             'sync_today_count' => (clone $syncBase)->where('synced_at', '>=', now()->startOfDay())->count(),
             'sync_success_24h' => (clone $syncBase)->where('synced_at', '>=', $since24h)->where('status', 'success')->count(),
             'sync_failed_24h' => (clone $syncBase)->where('synced_at', '>=', $since24h)->whereIn('status', ['failed', 'partial'])->count(),
             'last_sync_at' => (clone $syncBase)->latest('synced_at')->value('synced_at')?->toIso8601String(),
         ];
 
-        if ($user->isAdmin()) {
+        if ($isAdmin) {
             $summary['total_users'] = User::query()->count();
             $summary['active_users'] = User::query()->where('is_active', true)->count();
         }

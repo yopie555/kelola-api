@@ -82,10 +82,33 @@ class ItemAndCategoryTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('meta.total', 1);
 
-        // Another non-admin user cannot update or delete owner's item
+        // Another non-admin user cannot view, update, or delete owner's item
         Sanctum::actingAs($otherUser);
+        $this->getJson('/api/v1/items')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Meja Kerja');
+        $this->getJson("/api/v1/items?user_id={$owner->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Meja Kerja');
+        $this->getJson("/api/v1/items/{$itemId}")->assertStatus(403);
         $this->putJson("/api/v1/items/{$itemId}", ['name' => 'Bajakan'])->assertStatus(403);
         $this->deleteJson("/api/v1/items/{$itemId}")->assertStatus(403);
+
+        // Categories count only own items for regular users, all items for admin
+        $this->getJson('/api/v1/categories')
+            ->assertOk()
+            ->assertJsonPath('data.0.items_count', 0);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/items')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+        $this->getJson("/api/v1/items/{$itemId}")->assertOk();
+        $this->getJson('/api/v1/categories')
+            ->assertOk()
+            ->assertJsonPath('data.0.items_count', 1);
 
         // Owner can update
         Sanctum::actingAs($owner);

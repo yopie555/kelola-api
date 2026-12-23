@@ -162,4 +162,45 @@ class SyncAndDashboardTest extends TestCase
             ->assertOk()
             ->assertJsonCount(2, 'data');
     }
+
+    public function test_sync_pull_and_dashboard_are_scoped_per_user_except_admin(): void
+    {
+        $studentA = User::factory()->regularUser()->create();
+        $studentB = User::factory()->regularUser()->create();
+        $admin = User::factory()->admin()->create();
+        $category = Category::factory()->create();
+
+        $itemA = Item::factory()->create([
+            'user_id' => $studentA->id,
+            'category_id' => $category->id,
+            'name' => 'Barang Mahasiswa A',
+        ]);
+        $itemB = Item::factory()->create([
+            'user_id' => $studentB->id,
+            'category_id' => $category->id,
+            'name' => 'Barang Mahasiswa B',
+        ]);
+
+        Sanctum::actingAs($studentA);
+        $syncA = $this->getJson('/api/v1/sync')->assertOk();
+        $pulledIdsA = collect($syncA->json('data.changes.items.upserted'))->pluck('id')->all();
+        $this->assertSame([$itemA->id], $pulledIdsA);
+        $this->assertCount(1, $syncA->json('data.changes.categories.upserted'));
+
+        $this->getJson('/api/v1/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_items', 1)
+            ->assertJsonCount(1, 'data.recent_items')
+            ->assertJsonPath('data.recent_items.0.id', $itemA->id);
+
+        Sanctum::actingAs($admin);
+        $syncAdmin = $this->getJson('/api/v1/sync')->assertOk();
+        $pulledIdsAdmin = collect($syncAdmin->json('data.changes.items.upserted'))->pluck('id')->all();
+        $this->assertContains($itemA->id, $pulledIdsAdmin);
+        $this->assertContains($itemB->id, $pulledIdsAdmin);
+
+        $this->getJson('/api/v1/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_items', 2);
+    }
 }

@@ -19,11 +19,14 @@ class CategoryController extends Controller
     {
         Gate::authorize('viewAny', Category::class);
 
+        $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $search = trim($request->string('q')->toString());
 
         $categories = Category::query()
-            ->withCount('items')
+            ->withCount([
+                'items' => fn ($q) => $q->when(! $user->isAdmin(), fn ($sub) => $sub->where('user_id', $user->id)),
+            ])
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('name', 'like', '%'.$search.'%')
@@ -56,11 +59,14 @@ class CategoryController extends Controller
         return ApiResponse::success(new CategoryResource($category), 'Kategori berhasil dibuat.', 201);
     }
 
-    public function show(Category $category): JsonResponse
+    public function show(Request $request, Category $category): JsonResponse
     {
         Gate::authorize('view', $category);
 
-        $category->loadCount('items');
+        $user = $request->user();
+        $category->loadCount([
+            'items' => fn ($q) => $q->when(! $user->isAdmin(), fn ($sub) => $sub->where('user_id', $user->id)),
+        ]);
 
         return ApiResponse::success(new CategoryResource($category), 'Detail kategori berhasil diambil.');
     }

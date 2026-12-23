@@ -104,4 +104,46 @@ class MediaTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['mediable_id']);
     }
+
+    public function test_regular_users_only_see_own_media_while_admin_sees_all(): void
+    {
+        $owner = User::factory()->regularUser()->create();
+        $otherUser = User::factory()->regularUser()->create();
+        $admin = User::factory()->admin()->create();
+
+        $ownerMedia = Media::factory()->create([
+            'user_id' => $owner->id,
+            'original_name' => 'milik-mahasiswa-1.jpg',
+            'size' => 1200,
+        ]);
+        Media::factory()->create([
+            'user_id' => $otherUser->id,
+            'original_name' => 'milik-mahasiswa-2.jpg',
+            'size' => 3400,
+        ]);
+
+        Sanctum::actingAs($otherUser);
+        $this->getJson('/api/v1/media')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.original_name', 'milik-mahasiswa-2.jpg')
+            ->assertJsonPath('summary.total_files', 1)
+            ->assertJsonPath('summary.total_size_bytes', 3400);
+
+        $this->getJson("/api/v1/media?user_id={$owner->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.original_name', 'milik-mahasiswa-2.jpg');
+
+        $this->getJson("/api/v1/media/{$ownerMedia->id}")->assertStatus(403);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/media')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('summary.total_files', 2)
+            ->assertJsonPath('summary.total_size_bytes', 4600);
+
+        $this->getJson("/api/v1/media/{$ownerMedia->id}")->assertOk();
+    }
 }

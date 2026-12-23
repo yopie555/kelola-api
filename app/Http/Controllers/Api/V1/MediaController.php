@@ -19,6 +19,7 @@ class MediaController extends Controller
     {
         Gate::authorize('viewAny', Media::class);
 
+        $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $search = trim($request->string('q')->toString());
         $typeKey = trim($request->string('mediable_type')->toString());
@@ -26,6 +27,7 @@ class MediaController extends Controller
 
         $query = Media::query()
             ->with('user')
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('original_name', 'like', '%'.$search.'%')
@@ -42,16 +44,20 @@ class MediaController extends Controller
             ->when($request->filled('collection'), function ($q) use ($request): void {
                 $q->where('collection', $request->string('collection')->toString());
             })
-            ->when($request->filled('user_id'), function ($q) use ($request): void {
+            ->when($user->isAdmin() && $request->filled('user_id'), function ($q) use ($request): void {
                 $q->where('user_id', $request->integer('user_id'));
             })
             ->latest('id');
 
         $media = $query->paginate($perPage);
 
+        $summaryBase = Media::query()
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
+            ->when($user->isAdmin() && $request->filled('user_id'), fn ($q) => $q->where('user_id', $request->integer('user_id')));
+
         $summary = [
-            'total_files' => Media::query()->count(),
-            'total_size_bytes' => (int) Media::query()->sum('size'),
+            'total_files' => (clone $summaryBase)->count(),
+            'total_size_bytes' => (int) (clone $summaryBase)->sum('size'),
         ];
 
         return ApiResponse::paginated(

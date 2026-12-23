@@ -31,17 +31,18 @@ class SyncController extends Controller
         $types = $validated['types'] ?? ['items', 'categories'];
         $limit = (int) ($validated['limit'] ?? 100);
 
+        $user = $request->user();
         $result = $this->syncService->pull(
             $updatedAfter,
             $types,
             $limit,
+            $user,
         );
 
         $recordsCount = collect($result['changes'])->sum(function (array $section): int {
             return count($section['upserted'] ?? []) + count($section['deleted_ids'] ?? []);
         });
 
-        $user = $request->user();
         $source = ActivityLogger::detectSource($request);
         $summary = sprintf('Tarik %d pembaruan data dari server', $recordsCount);
 

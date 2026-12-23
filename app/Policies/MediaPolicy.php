@@ -14,7 +14,7 @@ class MediaPolicy
 
     public function view(User $user, Media $media): bool
     {
-        return $user->isAdmin() || $media->user_id === $user->id || $media->disk === 'public';
+        return $user->isAdmin() || $media->user_id === $user->id;
     }
 
     public function create(User $user): bool
