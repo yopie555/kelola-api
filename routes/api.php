@@ -19,6 +19,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     Route::get('/health', HealthController::class)->name('api.v1.health');
 
     Route::prefix('auth')->group(function (): void {
+        Route::post('/register', [AuthController::class, 'register'])
+            ->middleware('throttle:login')
+            ->name('api.v1.auth.register');
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:login')
             ->name('api.v1.auth.login');

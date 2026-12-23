@@ -13,6 +13,40 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_user_can_register_and_rejects_duplicate_email(): void
+    {
+        $response = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Mahasiswa Uji',
+            'email' => 'mahasiswa@kelola.test',
+            'phone' => '081234567890',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'device_name' => 'Expo Android',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.token_type', 'Bearer')
+            ->assertJsonPath('data.user.email', 'mahasiswa@kelola.test')
+            ->assertJsonPath('data.user.roles.0.name', 'user');
+
+        $token = $response->json('data.token');
+        $this->assertNotEmpty($token);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.email', 'mahasiswa@kelola.test');
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Duplikat',
+            'email' => 'mahasiswa@kelola.test',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
     public function test_user_can_login_and_fetch_profile(): void
     {
         $user = User::factory()->regularUser()->create([

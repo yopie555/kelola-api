@@ -142,6 +142,21 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 
 ### 3.1 Autentikasi (`/auth`)
 
+#### `POST /api/v1/auth/register`
+- **Akses:** Publik (`throttle:login`)
+- **Body:**
+
+| Field | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | string (max 255) | Ya | Nama lengkap pengguna |
+| `email` | string (email, unique) | Ya | Email pengguna |
+| `phone` | string (max 30) | Tidak | Nomor telepon |
+| `password` | string (min 8) | Ya | Password akun |
+| `password_confirmation` | string | Ya | Konfirmasi password |
+| `device_name` | string (max 255) | Tidak | Nama perangkat, mis. `"Expo Android"` |
+
+**Response `201`:** Mengembalikan `token`, `token_type` (`Bearer`), dan objek `user` dengan role default `user`.
+
 #### `POST /api/v1/auth/login`
 - **Akses:** Publik (`throttle:login`)
 - **Body:**
