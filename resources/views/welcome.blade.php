@@ -189,19 +189,19 @@
 
             <div class="flex flex-col justify-between gap-4 rounded-xl border border-[#e2dfd7] bg-[#f8f7f4] p-5 text-sm">
                 <div class="flex flex-col gap-2.5">
-                    <h3 class="font-display text-sm font-bold text-[#18181b]">Umur Token &amp; Akun Demo Seeder</h3>
+                    <h3 class="font-display text-sm font-bold text-[#18181b]">Umur Token, Trade-Off Keamanan &amp; Akun</h3>
                     <ul class="flex flex-col gap-2 text-xs leading-5 text-[#52525b]">
                         <li>
-                            <strong>Umur Token Sanctum:</strong> Pada <code class="font-mono">config/sanctum.php</code>, nilai <code class="font-mono">'expiration' =&gt; null</code> sehingga token aktif permanen sampai dicabut.
+                            <strong>Jalur Resmi Mahasiswa:</strong> Daftar langsung melalui <code class="font-mono">POST /api/v1/auth/register</code> (otomatis mendapat role <code class="font-mono">user</code>). Server kelas/produksi <strong>tidak</strong> menyediakan akun demo admin publik; isi sendiri <code class="font-mono">user_email</code> &amp; <code class="font-mono">user_password</code> di Postman Environment setelah mendaftar.
+                        </li>
+                        <li>
+                            <strong>Umur Token Sanctum &amp; Trade-Off Keamanan:</strong> Pada <code class="font-mono">config/sanctum.php</code>, nilai <code class="font-mono">'expiration' =&gt; null</code> membuat token aktif permanen agar aplikasi mobile offline-first tidak putus sesi tiba-tiba saat praktikum. <strong>Konsekuensinya:</strong> token yang bocor akan tetap valid selamanya sampai dicabut manual. Wajib simpan token di <code class="font-mono">SecureStore</code> (bukan <code class="font-mono">AsyncStorage</code>), gunakan HTTPS, dan cabut token lewat endpoint revoke saat logout.
                         </li>
                         <li>
                             <strong>Mencabut / Refresh Token:</strong> Gunakan <code class="font-mono">POST /api/v1/auth/logout</code> (<code class="font-mono">all_devices</code>), <code class="font-mono">DELETE /api/v1/auth/tokens</code> (<code class="font-mono">?except_current=1</code>), atau <code class="font-mono">PUT /api/v1/auth/password</code> (<code class="font-mono">revoke_other_tokens</code>).
                         </li>
                         <li>
                             <strong>Stoplight Try-It:</strong> Tempel <code class="font-mono">data.token</code> utuh (mis. <code class="font-mono">1|abc...</code>). Jangan pakai placeholder bawaan <code class="font-mono">123</code>.
-                        </li>
-                        <li>
-                            <strong>Akun Demo Seeder (Opsional Lokal/Kelas):</strong> Jika <code class="font-mono">DatabaseSeeder</code> dijalankan, tersedia <code class="font-mono">admin@kelola.test</code> (admin) &amp; <code class="font-mono">user@kelola.test</code> (user) dengan password <code class="font-mono">password</code>.
                         </li>
                     </ul>
                 </div>

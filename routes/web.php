@@ -41,8 +41,11 @@ Route::prefix('downloads')->name('downloads.')->group(function (): void {
         $env['name'] = $isProduction ? 'Kelola - Kelas (Production)' : 'Kelola - Local';
         if (isset($env['values']) && is_array($env['values'])) {
             foreach ($env['values'] as &$entry) {
-                if (($entry['key'] ?? null) === 'base_url') {
+                $key = $entry['key'] ?? null;
+                if ($key === 'base_url') {
                     $entry['value'] = $activeBaseUrl;
+                } elseif (in_array($key, ['auth_token', 'user_email', 'user_password'], true)) {
+                    $entry['value'] = '';
                 }
             }
             unset($entry);

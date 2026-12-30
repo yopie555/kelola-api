@@ -19,11 +19,10 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 | **Postman Collection** | [Kelola.postman_collection.json](file:///Users/n3ro555/Documents/project/htdocs/kelola/docs/Kelola.postman_collection.json) |
 | **Postman Environment** | [Kelola.postman_environment.json](file:///Users/n3ro555/Documents/project/htdocs/kelola/docs/Kelola.postman_environment.json) |
 
-### Panduan Registrasi Mahasiswa & Umur Token Sanctum
+### Panduan Registrasi Mahasiswa & Trade-Off Umur Token Sanctum
 
-- **Registrasi Mandiri Mahasiswa:** Mahasiswa membuat akun langsung melalui `POST /api/v1/auth/register` (otomatis mendapat role `user` dan `data.token` Sanctum). Halaman web `/login` khusus administrator dan tidak memiliki fitur registrasi publik.
-- **Akun Demo Seeder (Opsional Lokal/Kelas):** Jika `DatabaseSeeder` dijalankan, tersedia `admin@kelola.test` (admin) dan `user@kelola.test` (user) dengan kata sandi `password`.
-- **Umur & Lifecycle Token Sanctum:** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null`, artinya token **tidak kedaluwarsa otomatis**. Token dicabut secara eksplisit melalui `POST /api/v1/auth/logout`, `DELETE /api/v1/auth/tokens`, atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).
+- **Registrasi Mandiri Mahasiswa (Jalur Resmi):** Mahasiswa membuat akun langsung melalui `POST /api/v1/auth/register` (otomatis mendapat role `user` dan `data.token` Sanctum). Halaman web `/login` khusus administrator dan tidak memiliki fitur registrasi publik. Tidak ada akun demo admin publik di server produksi — isi kredensial Anda sendiri di Postman Environment setelah mendaftar.
+- **Umur Token Sanctum & Trade-Off Keamanan:** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null`, artinya token **tidak kedaluwarsa otomatis**. Kelebihannya, aplikasi mobile *offline-first* tidak putus sesi di tengah praktikum; **konsekuensinya**, token yang bocor tetap berlaku sampai dicabut manual melalui `POST /api/v1/auth/logout`, `DELETE /api/v1/auth/tokens`, atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`). Oleh karena itu client wajib menyimpan token di `SecureStore` (bukan `AsyncStorage`) dan menggunakan HTTPS.
 - **Catatan Stoplight Try-It:** Salin seluruh nilai `data.token` (mis. `1|xYz...`). Jangan gunakan placeholder `"123"`.
 
 ### Matriks Role & Isolasi Data (`admin` vs `user`)
@@ -61,12 +60,9 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 | `api` | 120 request / menit per user ID atau IP | Seluruh route `/api/v1/*` |
 | `login` | 10 request / menit per kombinasi `email + IP` | `POST /api/v1/auth/login` |
 
-### Akun Default Seeder (`php artisan db:seed`)
+### Seeder Lokal (Hanya Lingkungan Development)
 
-| Role | Email | Password |
-|---|---|---|
-| `admin` | `admin@kelola.test` | `password` |
-| `user` | `user@kelola.test` | `password` |
+Saat mengembangkan di mesin lokal masing-masing (`php artisan db:seed`), seeder membuat akun uji lokal (`admin@kelola.test` dan `user@kelola.test` — segera ganti password setelah pengujian dan jangan aktifkan kredensial default pada server produksi). Di server kelas/produksi, mahasiswa wajib menggunakan `POST /api/v1/auth/register`.
 
 ---
 

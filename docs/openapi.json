@@ -3,7 +3,7 @@
     "info": {
         "title": "Kelola API Documentation",
         "version": "1.0.0",
-        "description": "Backend **REST API Kelola** (Mata Kuliah Pemrograman Mobile Lanjut \u2014 SE0118) untuk aplikasi mobile **React Native (Expo)** dan **Panel Admin Web Blade**.\n\n### 1. Autentikasi, Registrasi Mahasiswa & Umur Token Sanctum\n- **Registrasi Mandiri Mahasiswa:** Mahasiswa baru mendaftar langsung melalui **`POST /api/v1/auth/register`** (otomatis mendapat role `user` dan Sanctum Bearer Token). Tidak ada halaman registrasi publik di web admin.\n- **Akun Demo Seeder (Opsional untuk Pengujian Lokal/Kelas):** Jika seeder dijalankan (`DatabaseSeeder` + `SampleDataSeeder`), tersedia `admin@kelola.test` (role `admin`) dan `user@kelola.test` (role `user`) dengan kata sandi `password`.\n- **Cara Menggunakan Token di Try-It:** Salin `data.token` utuh dari hasil `login`/`register` (format `ID|randomString`, contoh: `1|KelolaSanctumToken...`). **Jangan gunakan nilai placeholder `123`** bawaan UI Try-It.\n- **Umur & Revoke Token Sanctum:** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null` sehingga token **tidak kedaluwarsa otomatis** hingga dicabut secara eksplisit melalui `POST /api/v1/auth/logout` (`all_devices: true/false`), `DELETE /api/v1/auth/tokens` (`except_current=1`), atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).\n\n### 2. Matriks Role, Isolasi Data & Kode Error\n- **Isolasi Data Per Pengguna:** Role **`user`** hanya dapat melihat, mengubah, menghapus, dan menyinkronkan `items`, `media`, `notifications`, `sync/logs`, dan `activities` milik `user_id` sendiri (`ItemPolicy`, `MediaPolicy`).\n- **Akses `admin`:** Melihat seluruh data lintas pengguna serta mengelola `/users`, `/roles`, mutasi `/categories` (`POST`/`PUT`/`PATCH`/`DELETE`), dan siaran `/admin/notifications`.\n- **Perbedaan `401` vs `403`:** `401 Unauthorized` (`\"Tidak terautentikasi.\"`) muncul jika header `Authorization: Bearer ...` kosong/tidak valid atau kredensial salah. `403 Forbidden` muncul jika akun dinonaktifkan (`is_active = false`), role tidak mencukupi (bukan `admin`), atau mencoba mengakses resource milik pengguna lain.\n\n### 3. Push Notification \u2014 Firebase Cloud Messaging (FCM)\n- **Provider:** **Firebase Cloud Messaging (FCM)** melalui `kreait/firebase-php` + antrean Laravel Queue (`SendPushNotificationJob`).\n- **Alur End-to-End:** `POST /api/v1/device-tokens` (daftarkan token FCM Android/iOS) \u2192 `POST /api/v1/admin/notifications` (admin kirim broadcast/role/user ke Queue FCM sekaligus menyimpan riwayat in-app ke tabel `notifications`) \u2192 `GET /api/v1/notifications` (daftar notifikasi + `unread_count`) \u2192 `POST /api/v1/notifications/{notification}/read` atau `/read-all`.\n- **Struktur Payload `data`:** Objek JSON key-value (mis. `{\"screen\": \"item-detail\", \"item_id\": \"1\"}`) dikirim sebagai FCM `data` payload dan disimpan di kolom `data` notifikasi in-app untuk navigasi deep-link di aplikasi Expo.\n\n### 4. Semantik Sinkronisasi Mobile\u2013Web (`/api/v1/sync`)\n- **Pull Incremental (`GET /api/v1/sync`):** Gunakan query `updated_after` (ISO 8601 dari `data.sync_timestamp` sebelumnya). Server mengembalikan `changes.categories` & `changes.items` berisi `upserted`, **`deleted_ids` (tombstone soft-delete)**, dan flag paginasi `has_more`.\n- **Push Offline (`POST /api/v1/sync`):** Mengirim array **`items[]`** (bukan `operations[]`), masing-masing berisi `client_id` (korelasi ID lokal client), `action` (`create` | `update` | `delete`), `id` (wajib untuk `update`/`delete`), `client_updated_at` (ISO 8601), dan `payload`.\n- **Resolusi Konflik:** Jika `item.updated_at` di server lebih baru daripada `client_updated_at`, server menolak menimpa data dan mengembalikan item ke array `conflicts[]` lengkap dengan `server_record` terbaru.\n\n### 5. Katalog Kode Status HTTP & Berkas Pendamping\n- `200` OK \u2022 `201` Created \u2022 `202` Accepted (antrean FCM) \u2022 `401` Unauthenticated \u2022 `403` Forbidden / Akun nonaktif \u2022 `404` Not Found \u2022 `422` Validation Error (`{success:false, message, errors}`) \u2022 `429` Too Many Requests \u2022 `500` Server Error \u2022 `503` Health Degraded.\n- **Unduhan Langsung:** [Postman Collection](/downloads/postman-collection.json) \u2022 [Postman Environment](/downloads/postman-environment.json) \u2022 [OpenAPI 3.1 JSON](/downloads/openapi.json)"
+        "description": "Backend **REST API Kelola** (Mata Kuliah Pemrograman Mobile Lanjut \u2014 SE0118) untuk aplikasi mobile **React Native (Expo)** dan **Panel Admin Web Blade**.\n\n### 1. Autentikasi, Registrasi Mahasiswa & Umur Token Sanctum\n- **Registrasi Mandiri Mahasiswa (Jalur Resmi):** Mahasiswa baru mendaftar langsung melalui **`POST /api/v1/auth/register`** (otomatis mendapat role `user` dan Sanctum Bearer Token). Tidak ada halaman registrasi publik di web admin maupun akun demo admin publik di server produksi; isi variabel `user_email` & `user_password` Postman Environment secara mandiri setelah registrasi.\n- **Cara Menggunakan Token di Try-It:** Salin `data.token` utuh dari hasil `login`/`register` (format `ID|randomString`, contoh: `1|KelolaSanctumToken...`). **Jangan gunakan nilai placeholder `123`** bawaan UI Try-It.\n- **Umur Token & Trade-Off Keamanan (`'expiration' => null`):** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null` sehingga token **tidak kedaluwarsa otomatis** \u2014 praktis untuk aplikasi mobile *offline-first* agar sesi tidak terputus mendadak saat praktikum. **Trade-off keamanannya:** token yang bocor akan tetap valid selamanya sampai dicabut manual. Karena itu, aplikasi wajib menyimpan token secara aman di `SecureStore` (bukan `AsyncStorage`), memakai HTTPS, dan mencabut token via `POST /api/v1/auth/logout` (`all_devices: true/false`), `DELETE /api/v1/auth/tokens` (`except_current=1`), atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).\n\n### 2. Matriks Role, Isolasi Data & Kode Error\n- **Isolasi Data Per Pengguna:** Role **`user`** hanya dapat melihat, mengubah, menghapus, dan menyinkronkan `items`, `media`, `notifications`, `sync/logs`, dan `activities` milik `user_id` sendiri (`ItemPolicy`, `MediaPolicy`).\n- **Akses `admin`:** Melihat seluruh data lintas pengguna serta mengelola `/users`, `/roles`, mutasi `/categories` (`POST`/`PUT`/`PATCH`/`DELETE`), dan siaran `/admin/notifications`.\n- **Perbedaan `401` vs `403`:** `401 Unauthorized` (`\"Tidak terautentikasi.\"`) muncul jika header `Authorization: Bearer ...` kosong/tidak valid atau kredensial salah. `403 Forbidden` muncul jika akun dinonaktifkan (`is_active = false`), role tidak mencukupi (bukan `admin`), atau mencoba mengakses resource milik pengguna lain.\n\n### 3. Push Notification \u2014 Firebase Cloud Messaging (FCM)\n- **Provider:** **Firebase Cloud Messaging (FCM)** melalui `kreait/firebase-php` + antrean Laravel Queue (`SendPushNotificationJob`).\n- **Alur End-to-End:** `POST /api/v1/device-tokens` (daftarkan token FCM Android/iOS) \u2192 `POST /api/v1/admin/notifications` (admin kirim broadcast/role/user ke Queue FCM sekaligus menyimpan riwayat in-app ke tabel `notifications`) \u2192 `GET /api/v1/notifications` (daftar notifikasi + `unread_count`) \u2192 `POST /api/v1/notifications/{notification}/read` atau `/read-all`.\n- **Struktur Payload `data`:** Objek JSON key-value (mis. `{\"screen\": \"item-detail\", \"item_id\": \"1\"}`) dikirim sebagai FCM `data` payload dan disimpan di kolom `data` notifikasi in-app untuk navigasi deep-link di aplikasi Expo.\n\n### 4. Semantik Sinkronisasi Mobile\u2013Web (`/api/v1/sync`)\n- **Pull Incremental (`GET /api/v1/sync`):** Gunakan query `updated_after` (ISO 8601 dari `data.sync_timestamp` sebelumnya). Server mengembalikan `changes.categories` & `changes.items` berisi `upserted`, **`deleted_ids` (tombstone soft-delete)**, dan flag paginasi `has_more`.\n- **Push Offline (`POST /api/v1/sync`):** Mengirim array **`items[]`** (bukan `operations[]`), masing-masing berisi `client_id` (korelasi ID lokal client), `action` (`create` | `update` | `delete`), `id` (wajib untuk `update`/`delete`), `client_updated_at` (ISO 8601), dan `payload`.\n- **Resolusi Konflik:** Jika `item.updated_at` di server lebih baru daripada `client_updated_at`, server menolak menimpa data dan mengembalikan item ke array `conflicts[]` lengkap dengan `server_record` terbaru.\n\n### 5. Katalog Kode Status HTTP & Berkas Pendamping\n- `200` OK \u2022 `201` Created \u2022 `202` Accepted (antrean FCM) \u2022 `401` Unauthenticated \u2022 `403` Forbidden / Akun nonaktif \u2022 `404` Not Found \u2022 `422` Validation Error (`{success:false, message, errors}`) \u2022 `429` Too Many Requests \u2022 `500` Server Error \u2022 `503` Health Degraded.\n- **Unduhan Langsung:** [Postman Collection](/downloads/postman-collection.json) \u2022 [Postman Environment](/downloads/postman-environment.json) \u2022 [OpenAPI 3.1 JSON](/downloads/openapi.json)"
     },
     "servers": [
         {
@@ -3097,6 +3097,7 @@
                     "Sync"
                 ],
                 "requestBody": {
+                    "description": "Batch perubahan offline menggunakan array `items[]` dengan korelasi `client_id` dan deteksi konflik `client_updated_at`.",
                     "required": true,
                     "content": {
                         "application/json": {
@@ -5203,6 +5204,35 @@
                 "properties": {
                     "items": {
                         "type": "array",
+                        "examples": [
+                            [
+                                {
+                                    "client_id": "tmp-item-001",
+                                    "action": "create",
+                                    "payload": {
+                                        "category_id": 1,
+                                        "code": "KLL-101",
+                                        "name": "Scanner Barcode Wireless",
+                                        "quantity": 8,
+                                        "min_stock": 5,
+                                        "unit": "unit",
+                                        "status": "active",
+                                        "metadata": {
+                                            "location": "Rak A-02"
+                                        }
+                                    }
+                                },
+                                {
+                                    "client_id": "local-item-5",
+                                    "action": "update",
+                                    "id": 5,
+                                    "client_updated_at": "2026-12-22T05:10:00+00:00",
+                                    "payload": {
+                                        "quantity": 10
+                                    }
+                                }
+                            ]
+                        ],
                         "items": {
                             "type": "object",
                             "properties": {
@@ -5210,6 +5240,9 @@
                                     "type": [
                                         "string",
                                         "null"
+                                    ],
+                                    "examples": [
+                                        "tmp-item-001"
                                     ],
                                     "maxLength": 128
                                 },
@@ -5219,12 +5252,18 @@
                                         "create",
                                         "update",
                                         "delete"
+                                    ],
+                                    "examples": [
+                                        "update"
                                     ]
                                 },
                                 "id": {
                                     "type": [
                                         "integer",
                                         "null"
+                                    ],
+                                    "examples": [
+                                        5
                                     ]
                                 },
                                 "client_updated_at": {
@@ -5232,7 +5271,10 @@
                                         "string",
                                         "null"
                                     ],
-                                    "format": "date-time"
+                                    "format": "date-time",
+                                    "examples": [
+                                        "2026-12-22T05:10:00+00:00"
+                                    ]
                                 },
                                 "payload": {
                                     "type": [
@@ -5244,12 +5286,18 @@
                                             "type": [
                                                 "integer",
                                                 "null"
+                                            ],
+                                            "examples": [
+                                                1
                                             ]
                                         },
                                         "code": {
                                             "type": [
                                                 "string",
                                                 "null"
+                                            ],
+                                            "examples": [
+                                                "KLL-101"
                                             ],
                                             "maxLength": 64
                                         },
@@ -5258,6 +5306,9 @@
                                                 "string",
                                                 "null"
                                             ],
+                                            "examples": [
+                                                "Scanner Barcode Wireless"
+                                            ],
                                             "maxLength": 255
                                         },
                                         "description": {
@@ -5265,22 +5316,33 @@
                                                 "string",
                                                 "null"
                                             ],
+                                            "examples": [
+                                                "Scanner 2D wireless untuk stok gudang."
+                                            ],
                                             "maxLength": 5000
                                         },
                                         "status": {
-                                            "anyOf": [
-                                                {
-                                                    "$ref": "#/components/schemas/ItemStatus"
-                                                },
-                                                {
-                                                    "type": "null"
-                                                }
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "enum": [
+                                                "active",
+                                                "draft",
+                                                "archived",
+                                                null
+                                            ],
+                                            "examples": [
+                                                "active"
                                             ]
                                         },
                                         "quantity": {
                                             "type": [
                                                 "integer",
                                                 "null"
+                                            ],
+                                            "examples": [
+                                                8
                                             ],
                                             "minimum": 0
                                         },
@@ -5289,12 +5351,18 @@
                                                 "integer",
                                                 "null"
                                             ],
+                                            "examples": [
+                                                5
+                                            ],
                                             "minimum": 0
                                         },
                                         "unit": {
                                             "type": [
                                                 "string",
                                                 "null"
+                                            ],
+                                            "examples": [
+                                                "unit"
                                             ],
                                             "maxLength": 32
                                         },
@@ -5303,16 +5371,37 @@
                                                 "number",
                                                 "null"
                                             ],
+                                            "examples": [
+                                                950000
+                                            ],
                                             "minimum": 0
                                         },
                                         "metadata": {
                                             "type": [
-                                                "array",
+                                                "object",
                                                 "null"
                                             ],
-                                            "items": {
-                                                "type": "string"
-                                            }
+                                            "examples": [
+                                                {
+                                                    "location": "Rak A-02",
+                                                    "condition": "Baik"
+                                                }
+                                            ],
+                                            "properties": {
+                                                "location": {
+                                                    "type": "string",
+                                                    "examples": [
+                                                        "Rak A-02"
+                                                    ]
+                                                },
+                                                "condition": {
+                                                    "type": "string",
+                                                    "examples": [
+                                                        "Baik"
+                                                    ]
+                                                }
+                                            },
+                                            "additionalProperties": {}
                                         }
                                     }
                                 }

@@ -7,6 +7,7 @@ use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\Generator\Reference;
+use Dedoc\Scramble\Support\Generator\RequestBodyObject;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
@@ -45,10 +46,9 @@ class KelolaOpenApiTransformer
         $openApi->info->setDescription(implode("\n\n", [
             'Backend **REST API Kelola** (Mata Kuliah Pemrograman Mobile Lanjut — SE0118) untuk aplikasi mobile **React Native (Expo)** dan **Panel Admin Web Blade**.',
             "### 1. Autentikasi, Registrasi Mahasiswa & Umur Token Sanctum\n".
-            "- **Registrasi Mandiri Mahasiswa:** Mahasiswa baru mendaftar langsung melalui **`POST /api/v1/auth/register`** (otomatis mendapat role `user` dan Sanctum Bearer Token). Tidak ada halaman registrasi publik di web admin.\n".
-            "- **Akun Demo Seeder (Opsional untuk Pengujian Lokal/Kelas):** Jika seeder dijalankan (`DatabaseSeeder` + `SampleDataSeeder`), tersedia `admin@kelola.test` (role `admin`) dan `user@kelola.test` (role `user`) dengan kata sandi `password`.\n".
+            "- **Registrasi Mandiri Mahasiswa (Jalur Resmi):** Mahasiswa baru mendaftar langsung melalui **`POST /api/v1/auth/register`** (otomatis mendapat role `user` dan Sanctum Bearer Token). Tidak ada halaman registrasi publik di web admin maupun akun demo admin publik di server produksi; isi variabel `user_email` & `user_password` Postman Environment secara mandiri setelah registrasi.\n".
             "- **Cara Menggunakan Token di Try-It:** Salin `data.token` utuh dari hasil `login`/`register` (format `ID|randomString`, contoh: `1|KelolaSanctumToken...`). **Jangan gunakan nilai placeholder `123`** bawaan UI Try-It.\n".
-            "- **Umur & Revoke Token Sanctum:** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null` sehingga token **tidak kedaluwarsa otomatis** hingga dicabut secara eksplisit melalui `POST /api/v1/auth/logout` (`all_devices: true/false`), `DELETE /api/v1/auth/tokens` (`except_current=1`), atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).",
+            "- **Umur Token & Trade-Off Keamanan (`'expiration' => null`):** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null` sehingga token **tidak kedaluwarsa otomatis** — praktis untuk aplikasi mobile *offline-first* agar sesi tidak terputus mendadak saat praktikum. **Trade-off keamanannya:** token yang bocor akan tetap valid selamanya sampai dicabut manual. Karena itu, aplikasi wajib menyimpan token secara aman di `SecureStore` (bukan `AsyncStorage`), memakai HTTPS, dan mencabut token via `POST /api/v1/auth/logout` (`all_devices: true/false`), `DELETE /api/v1/auth/tokens` (`except_current=1`), atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).",
             "### 2. Matriks Role, Isolasi Data & Kode Error\n".
             "- **Isolasi Data Per Pengguna:** Role **`user`** hanya dapat melihat, mengubah, menghapus, dan menyinkronkan `items`, `media`, `notifications`, `sync/logs`, dan `activities` milik `user_id` sendiri (`ItemPolicy`, `MediaPolicy`).\n".
             "- **Akses `admin`:** Melihat seluruh data lintas pengguna serta mengelola `/users`, `/roles`, mutasi `/categories` (`POST`/`PUT`/`PATCH`/`DELETE`), dan siaran `/admin/notifications`.\n".
@@ -350,7 +350,9 @@ class KelolaOpenApiTransformer
     {
         $this->localizeParameters($operation->parameters);
 
-        if ($operation->requestBodyObject !== null) {
+        if (strtoupper($operation->method) === 'POST' && $path === '/api/v1/sync') {
+            $operation->addRequestBodyObject($this->buildSyncPushRequestBody($components));
+        } elseif ($operation->requestBodyObject !== null) {
             $this->localizeRequestBody($operation, $path);
         }
 
@@ -921,6 +923,69 @@ class KelolaOpenApiTransformer
         }
     }
 
+    private function buildSyncPushRequestBody(Components $components): RequestBodyObject
+    {
+        $mutationSchema = $this->obj([
+            'client_id' => $this->str('tmp-item-001', true)->setMax(128),
+            'action' => $this->str('update')->enum(['create', 'update', 'delete']),
+            'id' => $this->int(5, true),
+            'client_updated_at' => $this->dt('2026-12-22T05:10:00+00:00', true),
+            'payload' => $this->obj([
+                'category_id' => $this->int(1, true),
+                'code' => $this->str('KLL-101', true)->setMax(64),
+                'name' => $this->str('Scanner Barcode Wireless', true)->setMax(255),
+                'description' => $this->str('Scanner 2D wireless untuk stok gudang.', true)->setMax(5000),
+                'status' => $this->str('active', true)->enum(['active', 'draft', 'archived']),
+                'quantity' => $this->int(8, true)->setMin(0),
+                'min_stock' => $this->int(5, true)->setMin(0),
+                'unit' => $this->str('unit', true)->setMax(32),
+                'price' => $this->num(950000, true)->setMin(0),
+                'metadata' => $this->obj([
+                    'location' => $this->str('Rak A-02'),
+                    'condition' => $this->str('Baik'),
+                ], [], true)->nullable(true)->examples([['location' => 'Rak A-02', 'condition' => 'Baik']]),
+            ], [], false)->nullable(true),
+        ], ['action']);
+
+        $bodyType = $this->obj([
+            'items' => $this->arrOf($mutationSchema)
+                ->setMin(1)
+                ->setMax(100)
+                ->examples([[
+                    [
+                        'client_id' => 'tmp-item-001',
+                        'action' => 'create',
+                        'payload' => [
+                            'category_id' => 1,
+                            'code' => 'KLL-101',
+                            'name' => 'Scanner Barcode Wireless',
+                            'quantity' => 8,
+                            'min_stock' => 5,
+                            'unit' => 'unit',
+                            'status' => 'active',
+                            'metadata' => ['location' => 'Rak A-02'],
+                        ],
+                    ],
+                    [
+                        'client_id' => 'local-item-5',
+                        'action' => 'update',
+                        'id' => 5,
+                        'client_updated_at' => '2026-12-22T05:10:00+00:00',
+                        'payload' => [
+                            'quantity' => 10,
+                        ],
+                    ],
+                ]]),
+        ], ['items']);
+
+        $components->addSchema('SyncPushRequest', Schema::fromType($bodyType));
+
+        return RequestBodyObject::make()
+            ->required(true)
+            ->description('Batch perubahan offline menggunakan array `items[]` dengan korelasi `client_id` dan deteksi konflik `client_updated_at`.')
+            ->setContent('application/json', Schema::fromType($this->ref($components, 'SyncPushRequest')));
+    }
+
     private function applyIndonesianExamples(Type $type, string $path, ?string $propertyName = null): void
     {
         if ($type instanceof ObjectType) {
@@ -954,7 +1019,7 @@ class KelolaOpenApiTransformer
 
         $examplesByField = [
             'name' => str_contains($path, 'items') ? 'Scanner Barcode Wireless' : (str_contains($path, 'categories') ? 'Elektronik' : 'Budi Santoso'),
-            'email' => str_contains($path, 'login') ? 'user@kelola.test' : 'mahasiswa@kelola.test',
+            'email' => str_contains($path, 'login') ? 'mahasiswa@kelola.test' : 'mahasiswa@kelola.test',
             'phone' => '081234567891',
             'password' => 'rahasia123',
             'password_confirmation' => 'rahasia123',

@@ -122,7 +122,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Admin Kelola\",\n  \"email\": \"admin@kelola.test\",\n  \"phone\": \"081234567890\"\n}"
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"mahasiswa@kelola.test\",\n  \"phone\": \"081234567891\"\n}"
             },
             "url": "{{base_url}}/auth/profile"
           }

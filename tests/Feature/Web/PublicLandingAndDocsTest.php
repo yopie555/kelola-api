@@ -16,6 +16,8 @@ class PublicLandingAndDocsTest extends TestCase
             ->assertSee('/api/v1/auth/register')
             ->assertSee('Firebase Cloud Messaging (FCM)')
             ->assertSee('Dokumentasi API (Stoplight)')
+            ->assertSee('Trade-Off Keamanan')
+            ->assertDontSee('admin@kelola.test')
             ->assertSee(route('downloads.postman-collection'))
             ->assertSee(route('downloads.postman-environment'))
             ->assertSee(route('downloads.openapi'))
@@ -51,6 +53,11 @@ class PublicLandingAndDocsTest extends TestCase
         $this->assertNotNull($baseUrlEntry);
         $this->assertStringEndsWith('/api/v1', $baseUrlEntry['value']);
 
+        $emailEntry = collect($environment['values'] ?? [])->firstWhere('key', 'user_email');
+        $passwordEntry = collect($environment['values'] ?? [])->firstWhere('key', 'user_password');
+        $this->assertSame('', $emailEntry['value'] ?? null);
+        $this->assertSame('', $passwordEntry['value'] ?? null);
+
         $openapiResponse = $this->get(route('downloads.openapi'))
             ->assertOk();
 
@@ -80,6 +87,9 @@ class PublicLandingAndDocsTest extends TestCase
         $this->assertSame('object', $items200Schema['type'] ?? null);
         $this->assertArrayHasKey('meta', $items200Schema['properties'] ?? []);
         $this->assertArrayHasKey('links', $items200Schema['properties'] ?? []);
+
+        $syncMetadataType = $doc['components']['schemas']['SyncPushRequest']['properties']['items']['items']['properties']['payload']['properties']['metadata']['type'] ?? null;
+        $this->assertSame(['object', 'null'], $syncMetadataType);
 
         foreach ($doc['paths'] ?? [] as $path => $methods) {
             foreach ($methods as $method => $operation) {
