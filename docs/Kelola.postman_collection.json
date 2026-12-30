@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Kelola Backend API v1",
-    "description": "Koleksi endpoint REST API Kelola (SE0118) untuk aplikasi mobile React Native (Expo) dan web admin.",
+    "description": "Koleksi endpoint REST API Kelola (SE0118) untuk aplikasi mobile React Native (Expo) dan web admin. Token Sanctum tidak kedaluwarsa otomatis ('expiration' => null) hingga dicabut. Gunakan POST /auth/register untuk pendaftaran mahasiswa baru.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost:8000/api/v1"
+      "value": "https://kelola-api.ytcode.my.id/api/v1"
     },
     {
       "key": "auth_token",
@@ -42,6 +42,37 @@
     {
       "name": "01. Auth",
       "item": [
+        {
+          "name": "Register (Mahasiswa)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.token) {",
+                  "    pm.environment.set('auth_token', json.data.token);",
+                  "    pm.collectionVariables.set('auth_token', json.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"mahasiswa@kelola.test\",\n  \"phone\": \"081234567891\",\n  \"password\": \"password123\",\n  \"password_confirmation\": \"password123\",\n  \"device_name\": \"Expo Android\"\n}"
+            },
+            "url": "{{base_url}}/auth/register"
+          }
+        },
         {
           "name": "Login",
           "event": [
@@ -283,7 +314,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"category_id\": 1,\n  \"code\": \"KLL-100\",\n  \"name\": \"Scanner Barcode\",\n  \"description\": \"Scanner wireless untuk stok\",\n  \"status\": \"active\",\n  \"quantity\": 4,\n  \"unit\": \"unit\",\n  \"price\": 950000,\n  \"metadata\": {\n    \"location\": \"Gudang A\"\n  }\n}"
+              "raw": "{\n  \"category_id\": 1,\n  \"code\": \"KLL-100\",\n  \"name\": \"Scanner Barcode\",\n  \"description\": \"Scanner wireless untuk stok\",\n  \"status\": \"active\",\n  \"quantity\": 4,\n  \"min_stock\": 5,\n  \"unit\": \"unit\",\n  \"price\": 950000,\n  \"metadata\": {\n    \"location\": \"Gudang A\"\n  }\n}"
             },
             "url": "{{base_url}}/items"
           }

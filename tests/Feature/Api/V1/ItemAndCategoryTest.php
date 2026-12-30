@@ -73,6 +73,7 @@ class ItemAndCategoryTest extends TestCase
 
         Item::factory()->create([
             'user_id' => $otherUser->id,
+            'category_id' => Category::factory()->create(['name' => 'Perabotan'])->id,
             'name' => 'Meja Kerja',
             'status' => ItemStatus::Draft,
         ]);

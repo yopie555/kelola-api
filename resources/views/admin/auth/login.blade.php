@@ -104,8 +104,9 @@
     </section>
 
     <p class="text-center text-xs text-[#52525b]">
-        Kelola Backend &bull; Laravel REST API v1 &bull;
-        <a href="{{ url('/docs/api') }}" class="font-semibold text-[#0f5132] hover:underline">Swagger Docs</a>
+        <a href="{{ route('home') }}" class="font-semibold text-[#18181b] hover:underline">Beranda API</a>
+        &bull; Kelola Backend &bull;
+        <a href="{{ url('/docs/api') }}" class="font-semibold text-[#0f5132] hover:underline">Dokumentasi API (Stoplight)</a>
     </p>
 </main>
 </body>

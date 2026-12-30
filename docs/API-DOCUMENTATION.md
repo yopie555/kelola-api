@@ -8,14 +8,33 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 
 | Item | Nilai / Lokasi |
 |---|---|
+| **Base URL (Produksi Kelas)** | `https://kelola-api.ytcode.my.id/api/v1` |
 | **Base URL (Lokal)** | `http://localhost:8000/api/v1` |
 | **Versi API** | `1.0.0` |
-| **Autentikasi** | Bearer Token (`Laravel Sanctum`) |
-| **Swagger / OpenAPI UI** | `GET /docs/api` (aktif pada mode local/debug atau sesuai `RestrictedDocsAccess`) |
+| **Autentikasi** | Bearer Token (`Laravel Sanctum`, `'expiration' => null`) |
+| **Dokumentasi API (Stoplight Elements)** | `GET /docs/api` (publik bila `SCRAMBLE_PUBLIC_DOCS=true`) |
 | **OpenAPI JSON (Live)** | `GET /docs/api.json` |
+| **Unduhan Publik** | `/downloads/postman-collection.json`, `/downloads/postman-environment.json`, `/downloads/openapi.json` |
 | **OpenAPI JSON (Statis)** | [openapi.json](file:///Users/n3ro555/Documents/project/htdocs/kelola/docs/openapi.json) |
 | **Postman Collection** | [Kelola.postman_collection.json](file:///Users/n3ro555/Documents/project/htdocs/kelola/docs/Kelola.postman_collection.json) |
 | **Postman Environment** | [Kelola.postman_environment.json](file:///Users/n3ro555/Documents/project/htdocs/kelola/docs/Kelola.postman_environment.json) |
+
+### Panduan Registrasi Mahasiswa & Umur Token Sanctum
+
+- **Registrasi Mandiri Mahasiswa:** Mahasiswa membuat akun langsung melalui `POST /api/v1/auth/register` (otomatis mendapat role `user` dan `data.token` Sanctum). Halaman web `/login` khusus administrator dan tidak memiliki fitur registrasi publik.
+- **Akun Demo Seeder (Opsional Lokal/Kelas):** Jika `DatabaseSeeder` dijalankan, tersedia `admin@kelola.test` (admin) dan `user@kelola.test` (user) dengan kata sandi `password`.
+- **Umur & Lifecycle Token Sanctum:** Konfigurasi `config/sanctum.php` menetapkan `'expiration' => null`, artinya token **tidak kedaluwarsa otomatis**. Token dicabut secara eksplisit melalui `POST /api/v1/auth/logout`, `DELETE /api/v1/auth/tokens`, atau `PUT /api/v1/auth/password` (`revoke_other_tokens: true`).
+- **Catatan Stoplight Try-It:** Salin seluruh nilai `data.token` (mis. `1|xYz...`). Jangan gunakan placeholder `"123"`.
+
+### Matriks Role & Isolasi Data (`admin` vs `user`)
+
+| Endpoint / Resource | Role `user` (Mahasiswa) | Role `admin` | Error Jika Ditolak |
+|---|---|---|---|
+| `/health`, `/auth/register`, `/auth/login`, `/auth/forgot-password`, `/auth/reset-password` | Publik (`throttle:login`) | Publik (`throttle:login`) | `401` (login salah), `403` (`is_active = false`), `429` |
+| `/items`, `/media`, `/sync`, `/sync/logs`, `/activities`, `/dashboard` | Terisolasi hanya milik `user_id` sendiri | Seluruh data lintas user + filter `?user_id=` | `403 Forbidden` |
+| `/categories` (`GET`) | Baca kategori (`items_count` sesuai user sendiri) | Baca kategori (`items_count` total) | `401 Unauthorized` |
+| `/categories` (`POST`/`PUT`/`PATCH`/`DELETE`), `/users`, `/roles`, `/admin/notifications` | Ditolak | Akses penuh | `403 Forbidden` |
+| `/device-tokens`, `/notifications`, `/notifications/{id}/read` | Milik sendiri (`user_id`) | Token/notifikasi sesuai policy | `403 Forbidden` |
 
 ### Header Standar
 
@@ -90,7 +109,7 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
 ```json
 {
   "success": false,
-  "message": "Validasi gagal.",
+  "message": "Data yang dikirim tidak valid.",
   "errors": {
     "email": [
       "The email field is required."
@@ -98,6 +117,9 @@ Backend REST API Laravel untuk aplikasi mobile **React Native (Expo)** dan **Web
   }
 }
 ```
+
+- `401 Unauthorized` (`"Tidak terautentikasi."`) berarti header `Authorization: Bearer ...` tidak ada atau token sudah dicabut/tidak valid.
+- `403 Forbidden` berarti autentikasi valid, tetapi role/policy tidak mengizinkan atau `is_active = false`.
 
 ### Kode Status HTTP
 

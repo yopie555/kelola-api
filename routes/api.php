@@ -44,7 +44,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         // Users & Roles (Admin)
         Route::middleware('role:admin')->group(function (): void {
-            Route::apiResource('users', UserController::class);
+            Route::apiResource('users', UserController::class)->names('api.v1.users');
             Route::get('/roles', RoleController::class)->name('api.v1.roles.index');
             Route::get('/admin/notifications', [AdminNotificationController::class, 'index'])->name('api.v1.admin.notifications.index');
             Route::post('/admin/notifications', [AdminNotificationController::class, 'store'])->name('api.v1.admin.notifications.send');
@@ -61,7 +61,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         });
 
         // Items
-        Route::apiResource('items', ItemController::class);
+        Route::apiResource('items', ItemController::class)->names('api.v1.items');
 
         // Media
         Route::get('/media', [MediaController::class, 'index'])->name('api.v1.media.index');

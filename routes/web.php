@@ -12,12 +12,61 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    if (Auth::check() && Auth::user()?->isAdmin()) {
-        return redirect()->route('admin.dashboard');
-    }
-
-    return redirect()->route('login');
+    return view('welcome', [
+        'apiBaseUrl' => url('/api/v1'),
+        'docsUrl' => url('/docs/api'),
+        'appVersion' => config('scramble.info.version', '1.0.0'),
+        'isAdminAuthenticated' => Auth::check() && (Auth::user()?->isAdmin() ?? false),
+    ]);
 })->name('home');
+
+Route::prefix('downloads')->name('downloads.')->group(function (): void {
+    Route::get('/postman-collection.json', function () {
+        $path = base_path('docs/Kelola.postman_collection.json');
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, 'Kelola.postman_collection.json', [
+            'Content-Type' => 'application/json; charset=UTF-8',
+        ]);
+    })->name('postman-collection');
+
+    Route::get('/postman-environment.json', function () {
+        $path = base_path('docs/Kelola.postman_environment.json');
+        abort_unless(is_file($path), 404);
+
+        $env = json_decode((string) file_get_contents($path), true) ?? [];
+        $activeBaseUrl = url('/api/v1');
+        $isProduction = ! str_contains($activeBaseUrl, 'localhost') && ! str_contains($activeBaseUrl, '127.0.0.1');
+
+        $env['name'] = $isProduction ? 'Kelola - Kelas (Production)' : 'Kelola - Local';
+        if (isset($env['values']) && is_array($env['values'])) {
+            foreach ($env['values'] as &$entry) {
+                if (($entry['key'] ?? null) === 'base_url') {
+                    $entry['value'] = $activeBaseUrl;
+                }
+            }
+            unset($entry);
+        }
+
+        return response(
+            json_encode($env, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            200,
+            [
+                'Content-Type' => 'application/json; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="Kelola.postman_environment.json"',
+            ],
+        );
+    })->name('postman-environment');
+
+    Route::get('/openapi.json', function () {
+        $path = base_path('docs/openapi.json');
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, 'kelola-openapi-v1.json', [
+            'Content-Type' => 'application/json; charset=UTF-8',
+        ]);
+    })->name('openapi');
+});
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
