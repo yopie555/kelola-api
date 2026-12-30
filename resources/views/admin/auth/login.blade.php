@@ -59,7 +59,7 @@
                        enterkeyhint="next"
                        required
                        autofocus
-                       placeholder="admin@kelola.test"
+                       placeholder="nama@domain.com"
                        class="min-h-[44px] w-full rounded-[24px] border border-transparent bg-[#f3f1ec] px-4 py-2.5 text-[14px] text-[#18181b] placeholder:text-[#52525b]/60 focus:border-[#0f5132]/40 focus:bg-white focus:outline-none">
             </div>
 

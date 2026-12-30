@@ -33,7 +33,8 @@ class PublicLandingAndDocsTest extends TestCase
             ->assertOk()
             ->assertSee('Dokumentasi API (Stoplight)')
             ->assertDontSee('Swagger Docs')
-            ->assertDontSee('Quick Login');
+            ->assertDontSee('Quick Login')
+            ->assertDontSee('admin@kelola.test');
     }
 
     public function test_download_endpoints_return_valid_json_artifacts(): void
